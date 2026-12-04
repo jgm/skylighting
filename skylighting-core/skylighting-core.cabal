@@ -190,6 +190,7 @@ executable skylighting-extract
                        filepath,
                        text,
                        binary,
+                       bytestring,
                        containers,
                        directory
   if flag(executable)
