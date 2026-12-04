@@ -154,8 +154,8 @@ data Syntax = Syntax{
     sName            :: !Text
   , sFilename        :: !String
   , sShortname       :: !Text
-  , sLists           :: !(Map.Map Text [ListItem])
-  , sContexts        :: !(Map.Map Text Context)
+  , sLists           :: ~(Map.Map Text [ListItem])
+  , sContexts        :: ~(Map.Map Text Context)
   , sAuthor          :: !Text
   , sVersion         :: !Text
   , sLicense         :: !Text
