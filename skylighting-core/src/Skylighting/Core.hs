@@ -14,7 +14,7 @@ module Skylighting.Core (
 import Control.Monad
 import Data.List (tails)
 import qualified Data.Map as Map
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe, fromMaybe)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -27,10 +27,13 @@ import Skylighting.Types
 
 -- | Returns a list of syntaxes appropriate for the given file extension.
 syntaxesByExtension :: SyntaxMap -> String -> [Syntax]
-syntaxesByExtension syntaxmap ('.':ext) =
-  syntaxesByFilename syntaxmap ("*." ++ ext)
-syntaxesByExtension syntaxmap ext =
-  syntaxesByFilename syntaxmap ("*." ++ ext)
+syntaxesByExtension syntaxmap e =
+  mapMaybe (`Map.lookup` smSyntaxes syntaxmap) $
+   Set.toAscList $ Set.fromList $
+   fromMaybe [] $ Map.lookup glob (smExtensionIndex syntaxmap)
+ where glob = Text.toLower $ Text.pack $ case e of
+                '.':_ -> '*':e
+                _ -> '*':'.':e
 
 -- | Returns a list of syntaxes appropriate for the given filename.
 syntaxesByFilename :: SyntaxMap -> String -> [Syntax]
