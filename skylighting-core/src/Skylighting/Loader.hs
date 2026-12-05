@@ -13,7 +13,7 @@ import Control.Monad.Trans.Except (ExceptT(ExceptT), runExceptT)
 import Control.Monad.IO.Class (liftIO)
 import System.Directory (listDirectory, doesFileExist)
 import System.FilePath ((</>), takeExtension)
-import Skylighting.Types (SyntaxMap, Syntax)
+import Skylighting.Types (SyntaxMap(..), Syntax)
 import Skylighting.Parser (addSyntaxDefinition, parseSyntaxDefinition,
                            resolveKeywords)
 import qualified Data.Map as M
@@ -49,8 +49,7 @@ loadSyntaxesFromDir path = runExceptT $ do
             s <- ExceptT $ loadSyntaxFromFile file
             return $ addSyntaxDefinition s sMap
 
-    sm <- foldM loadSyntax mempty files
-    return $ M.map (resolveKeywords sm) sm
+    resolveKeywords <$> foldM loadSyntax mempty files
 
 syntaxFiles :: FilePath -> IO [FilePath]
 syntaxFiles dir = do
@@ -66,7 +65,7 @@ syntaxFiles dir = do
 loadValidSyntaxesFromDir :: FilePath -> IO (LoadErrMap, SyntaxMap)
 loadValidSyntaxesFromDir path = do
     (errMap, sm) <- foldM go (mempty, mempty) =<< syntaxFiles path
-    return (errMap, M.map (resolveKeywords sm) sm)
+    return (errMap, resolveKeywords sm)
   where
     go (errMap, syntaxMap) file =
       loadSyntaxFromFile file >>= \case

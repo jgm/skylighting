@@ -14,7 +14,7 @@ module Skylighting.Core (
 import Control.Monad
 import Data.List (tails)
 import qualified Data.Map as Map
-import Data.Maybe (listToMaybe)
+import Data.Maybe (maybeToList)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Skylighting.Loader
@@ -33,23 +33,22 @@ syntaxesByExtension syntaxmap ext =
 
 -- | Returns a list of syntaxes appropriate for the given filename.
 syntaxesByFilename :: SyntaxMap -> String -> [Syntax]
-syntaxesByFilename syntaxmap fn = [s | s <- Map.elems syntaxmap
-                                , matchGlobs fn (sExtensions s)]
+syntaxesByFilename syntaxmap fn =
+  [s | (glob, name) <- Map.toList (smExtensionIndex syntaxmap)
+      , matchGlob (Text.unpack glob) fn
+      , s <- maybeToList (Map.lookup name (smSyntaxes syntaxmap)) ]
 
 -- | Lookup a syntax by full name (case insensitive).
 syntaxByName :: SyntaxMap -> Text -> Maybe Syntax
 syntaxByName syntaxmap name =
-  Map.lookup name syntaxmap `mplus`  -- fast path for exact match
-    listToMaybe [s | (k, s) <- Map.toList syntaxmap
-                   , Text.toLower k == lcname ]
- where lcname = Text.toLower name
+  Map.lookup (Text.toLower name) (smNameIndex syntaxmap) >>=
+   \n -> Map.lookup n (smSyntaxes syntaxmap)
 
 -- | Lookup a syntax by short name (case insensitive).
 syntaxByShortName :: SyntaxMap -> Text -> Maybe Syntax
-syntaxByShortName syntaxmap name = listToMaybe
-  [s | s <- Map.elems syntaxmap
-     , Text.toLower (sShortname s) == lcname ]
- where lcname = Text.toLower name
+syntaxByShortName syntaxmap name =
+  Map.lookup (Text.toLower name) (smShortnameIndex syntaxmap) >>=
+   \n -> Map.lookup n (smSyntaxes syntaxmap)
 
 -- | Lookup syntax by (in order) full name (case insensitive),
 -- short name (case insensitive), extension.
@@ -57,17 +56,13 @@ lookupSyntax :: Text -> SyntaxMap -> Maybe Syntax
 lookupSyntax lang syntaxmap
   -- special cases:
   | lang == Text.pack "csharp" = lookupSyntax (Text.pack "cs") syntaxmap
-  | lang == Text.pack "fortran" = lookupSyntax (Text.pack "for")
-              syntaxmap
+  | lang == Text.pack "fortran" = lookupSyntax (Text.pack "for") syntaxmap
   | otherwise =
     syntaxByName syntaxmap lang `mplus`
     syntaxByShortName syntaxmap lang `mplus`
-    listToMaybe (syntaxesByExtension syntaxmap (Text.unpack lang))
-
--- | Match filename against a list of globs contained in a semicolon-separated
--- string.
-matchGlobs :: String -> [String] -> Bool
-matchGlobs fn globs = any (flip matchGlob fn) globs
+    (Map.lookup (Text.pack "*." <> Text.toLower lang)
+       (smExtensionIndex syntaxmap) >>= \n ->
+         Map.lookup n (smSyntaxes syntaxmap))
 
 -- | Match filename against a glob pattern with asterisks.
 matchGlob :: String -> String -> Bool

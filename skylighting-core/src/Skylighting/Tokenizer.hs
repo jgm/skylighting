@@ -208,7 +208,7 @@ doContextSwitch :: ContextSwitch -> TokenizerM ()
 doContextSwitch Pop = popContextStack
 doContextSwitch (Push (!syn,!c)) = do
   syntaxes <- asks syntaxMap
-  case Map.lookup syn syntaxes >>= lookupContext c of
+  case Map.lookup syn (smSyntaxes syntaxes) >>= lookupContext c of
        Just !con -> pushContextStack con
        Nothing   -> throwError $ "Unknown syntax or context: " ++ show (syn, c)
 
@@ -527,7 +527,7 @@ includeRules :: Maybe TokenType -> ContextName -> ByteString
              -> TokenizerM (Maybe Token)
 includeRules mbattr (syn, con) inp = do
   syntaxes <- asks syntaxMap
-  case Map.lookup syn syntaxes >>= lookupContext con of
+  case Map.lookup syn (smSyntaxes syntaxes) >>= lookupContext con of
        Nothing  -> do
           cur <- currentContext
           throwError $ "IncludeRules in " ++ Text.unpack (cSyntax cur) ++

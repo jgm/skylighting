@@ -22,7 +22,7 @@ module Skylighting.Types (
               , Context(..)
               , ContextSwitch(..)
               , Syntax(..)
-              , SyntaxMap
+              , SyntaxMap(..)
               -- * Tokens
               , Token
               , TokenType(..)
@@ -46,10 +46,10 @@ import Data.Aeson
 import Data.Aeson.Types (toJSONKeyText)
 import Data.Binary (Binary)
 import Data.Bits
+import Data.Data (Data)
 import Data.CaseInsensitive (FoldCase (..))
 import Data.Colour.SRGB (Colour, sRGB24, toSRGB24)
 import qualified Data.Colour.SRGB as Colour
-import Data.Data (Data)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
@@ -165,8 +165,26 @@ data Syntax = Syntax{
 
 instance Binary Syntax
 
--- | A map of syntaxes, keyed by full name.
-type SyntaxMap = Map.Map Text Syntax
+-- | A map of syntaxes with several indices.
+data SyntaxMap =
+  SyntaxMap
+  { smSyntaxes       :: Map.Map Text Syntax -- ^ map name -> syntax
+  , smNameIndex      :: Map.Map Text Text  -- ^ map lowercase name -> name
+  , smShortnameIndex :: Map.Map Text Text  -- ^ map lowercase shortname -> name
+  , smExtensionIndex :: Map.Map Text Text  -- ^ map lowercase glob -> name
+  }
+  deriving (Show, Generic, Data)
+
+instance Semigroup SyntaxMap where
+  sm1 <> sm2 =
+    SyntaxMap
+    { smSyntaxes = smSyntaxes sm1 <> smSyntaxes sm2
+    , smNameIndex = smNameIndex sm1 <> smNameIndex sm2
+    , smShortnameIndex = smShortnameIndex sm1 <> smShortnameIndex sm2
+    , smExtensionIndex = smExtensionIndex sm1 <> smExtensionIndex sm2 }
+
+instance Monoid SyntaxMap where
+  mempty = SyntaxMap mempty mempty mempty mempty
 
 -- | A Context corresponds to a context element in a Kate
 -- syntax description.

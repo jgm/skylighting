@@ -37,7 +37,18 @@ import Control.Monad
 -- | Adds a syntax definition to a syntax map,
 -- replacing any existing definition with the same name.
 addSyntaxDefinition :: Syntax -> SyntaxMap -> SyntaxMap
-addSyntaxDefinition s = M.insert (sName s) s
+addSyntaxDefinition syntax sm =
+  sm{ smSyntaxes =
+        M.insert (sName syntax) syntax (smSyntaxes sm)
+    , smNameIndex =
+        M.insert (T.toLower $ sName syntax) (sName syntax) (smNameIndex sm)
+    , smShortnameIndex =
+        M.insert (T.toLower $ sShortname syntax) (sName syntax)
+          (smShortnameIndex sm)
+    , smExtensionIndex =
+        foldr (\e -> M.insert (T.toLower $ T.pack e) (sName syntax))
+                       (smExtensionIndex sm) (sExtensions syntax)
+    }
 
 -- | Scan a list of 'Syntax's and make sure that
 -- `IncludeRules` never asks for a syntax not in this
@@ -56,7 +67,7 @@ missingIncludes syns = ordNub
    where syntaxNames = Set.fromList $ map sName syns
 
 ordNub :: (Ord a) => [a] -> [a]
-ordNub l = go Set.empty l
+ordNub = go Set.empty
   where
     go _ [] = []
     go s (x:xs) = if x `Set.member` s then go s xs
@@ -107,8 +118,8 @@ parseSyntaxDefinitionFromText fp xml =
 
 -- | Resolve Keyword matchers that refer to lists; following up
 -- include directives in the syntax map and producing WordSets.
-resolveKeywords :: SyntaxMap -> Syntax -> Syntax
-resolveKeywords sm = goSyntax
+resolveKeywords :: SyntaxMap -> SyntaxMap
+resolveKeywords sm = sm{ smSyntaxes = M.map goSyntax (smSyntaxes sm) }
  where
    goSyntax syntax = syntax{ sContexts = M.map (goContext (sLists syntax))
                                                  (sContexts syntax) }
@@ -126,7 +137,8 @@ resolveKeywords sm = goSyntax
 
    goItem (Item t) ts = t:ts
    goItem (IncludeList (syntaxname,listname)) ts =
-     case M.lookup syntaxname sm >>= M.lookup listname . sLists of
+     case M.lookup syntaxname (smSyntaxes sm) >>=
+          M.lookup listname . sLists of
        Nothing -> ts
        Just lst -> foldr goItem ts lst
 
@@ -253,7 +265,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
   let str = if tildeRegex then T.drop 1 str' else str'
   let column = if tildeRegex
                   then Just (0 :: Int)
-                  else either (\_ -> Nothing) (Just . fst) $
+                  else either (const Nothing) (Just . fst) $
                          TR.decimal column'
   let re = RegExpr RE{ reString = TE.encodeUtf8 str
                      , reCaseSensitive = not insensitive
@@ -270,7 +282,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                  "RangeDetect" -> return $ RangeDetect char0 char1
                  "StringDetect" -> return $ StringDetect str
                  "WordDetect" -> return $ WordDetect str
-                 "RegExpr" -> return $ re
+                 "RegExpr" -> return re
                  -- an insensitive attribute on the keyword rule itself
                  -- (if present) overrides the case sensitivity of the
                  -- keyword list, and additionalDeliminator and
@@ -284,12 +296,12 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                                     else kwattr
                     in Keyword kwattr'{ keywordDelims = ruleDelims }
                                (Left str)
-                 "Int" -> return $ Int
-                 "Float" -> return $ Float
-                 "HlCOct" -> return $ HlCOct
-                 "HlCHex" -> return $ HlCHex
-                 "HlCStringChar" -> return $ HlCStringChar
-                 "HlCChar" -> return $ HlCChar
+                 "Int" -> return Int
+                 "Float" -> return Float
+                 "HlCOct" -> return HlCOct
+                 "HlCHex" -> return HlCHex
+                 "HlCStringChar" -> return HlCStringChar
+                 "HlCChar" -> return HlCChar
                  -- KDE uses the first character of the char attribute,
                  -- or backslash if it is absent or empty:
                  "LineContinue" -> return $ LineContinue $
@@ -298,8 +310,8 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                       Nothing     -> '\\'
                  "IncludeRules" -> return $
                    IncludeRules (incsyntax, inccontext)
-                 "DetectSpaces" -> return $ DetectSpaces
-                 "DetectIdentifier" -> return $ DetectIdentifier
+                 "DetectSpaces" -> return DetectSpaces
+                 "DetectIdentifier" -> return DetectIdentifier
                  _ -> throwError $ "Unknown element " ++ T.unpack name
 
   return $ Rule{ rMatcher = matcher
@@ -364,7 +376,7 @@ getContext syntaxname itemDatas lists kwattr el = do
 getItemData :: Element -> ItemData
 getItemData el = toItemDataTable $
   [(getAttrValue "name" e, getAttrValue "defStyleNum" e)
-    | e <- (getElementsNamed "itemDatas" el >>= getElementsNamed "itemData")
+    | e <- getElementsNamed "itemDatas" el >>= getElementsNamed "itemData"
   ]
 
 -- The default case sensitivity of keyword lists is given by the
@@ -372,7 +384,7 @@ getItemData el = toItemDataTable $
 -- overridden by the casesensitive attribute on general > keywords:
 getKeywordAttrs :: Bool -> Element -> KeywordAttr
 getKeywordAttrs casesensitive el =
-  case (getElementsNamed "general" el >>= getElementsNamed "keywords") of
+  case getElementsNamed "general" el >>= getElementsNamed "keywords" of
      []    -> defaultKeywordAttr{ keywordCaseSensitive = casesensitive }
      (x:_) ->
        let weakDelim = T.unpack $ getAttrValue "weakDeliminator" x

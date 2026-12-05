@@ -1,6 +1,7 @@
 {-# LANGUAGE Arrows #-}
 
 import Data.Binary (encode)
+import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL
 import Data.List (intercalate, isInfixOf, sortOn)
 import qualified Data.Text as Text
@@ -25,7 +26,7 @@ main = do
   case res of
     Left err -> hPutStrLn stderr err >> exitWith (ExitFailure 1)
     Right sm -> do
-      let syntaxes = sortOn sShortname $ M.elems sm
+      let syntaxes = sortOn sShortname $ M.elems $ smSyntaxes sm
       mapM_ writeModuleFor syntaxes
 
       case missingIncludes syntaxes of
@@ -64,15 +65,28 @@ main = do
          [ "import qualified " ++ m | m <- modulenames ]
          ++
          [ ""
-         , "-- | Default mapping from short names to syntax definitions."
+         , "-- | Default map of syntax definitions (lowercase keys)."
          , "defaultSyntaxMap :: SyntaxMap"
-         , "defaultSyntaxMap = Map.fromList ["
-         ]) ++ "   " ++
-         (intercalate "\n  ,"
-           ["  (" ++ show (Text.unpack $ sName s) ++ ", "
+         , "defaultSyntaxMap = SyntaxMap {"
+         , "  smSyntaxes = Map.fromList ["
+         ]) ++ "     " ++
+         (intercalate "\n    ,"
+           ["  (" ++ show (sName s) ++ ", "
                   ++ "Skylighting.Syntax." ++ Text.unpack (sShortname s) ++
                   ".syntax)"
-                      | s <- syntaxes ]) ++ " ]"
+                      | s <- syntaxes ]) ++ " ]\n" ++
+         " ,smExtensionIndex = Map.fromList [\n     " ++
+         (intercalate "\n    ,"
+           ["  " ++ show (map toLower e, sName s)
+               | s <- syntaxes, e <- sExtensions s ]) ++ " ]\n" ++
+         " ,smNameIndex = Map.fromList [\n     " ++
+         (intercalate "\n    ,"
+           ["  " ++ show (Text.toLower $ sName s, sName s)
+                | s <- syntaxes ]) ++ " ]\n" ++
+         " ,smShortnameIndex = Map.fromList [\n     " ++
+         (intercalate "\n    ,"
+           ["  " ++ show (Text.toLower $ sShortname s, sName s)
+                | s <- syntaxes ]) ++ " ]\n}"
 
 writeModuleFor :: Syntax -> IO ()
 writeModuleFor syn = do

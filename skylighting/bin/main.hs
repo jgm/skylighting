@@ -211,15 +211,14 @@ main = do
   defs <- extractDefinitions opts
   -- resolve keyword lists in the added definitions against the
   -- full syntax map (the bundled syntaxes are already resolved):
-  let allSyntaxes = foldr addSyntaxDefinition defaultSyntaxMap defs
-  let syntaxMap' = foldr (addSyntaxDefinition . resolveKeywords allSyntaxes)
-                      defaultSyntaxMap defs
+  let syntaxMap' = resolveKeywords $
+                        foldr addSyntaxDefinition defaultSyntaxMap defs
 
   when (List `elem` opts) $ do
      let printSyntaxNames s = putStrLn (printf "%s (%s)"
                                        (Text.unpack (Text.toLower (sShortname s)))
                                        (Text.unpack (sName s)))
-     mapM_ printSyntaxNames $ Map.elems syntaxMap'
+     mapM_ printSyntaxNames $ Map.elems $ smSyntaxes syntaxMap'
      exitWith ExitSuccess
 
   code <- if null fnames

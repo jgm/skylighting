@@ -52,7 +52,7 @@ main = do
               exitFailure
           Right m -> return m
 
-  let syntaxes = Map.elems sMap
+  let syntaxes = Map.elems (smSyntaxes sMap)
       defConfig = TokenizerConfig { traceOutput = False
                                   , syntaxMap = sMap
                                   }
