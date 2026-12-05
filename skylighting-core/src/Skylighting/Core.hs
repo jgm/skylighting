@@ -14,7 +14,8 @@ module Skylighting.Core (
 import Control.Monad
 import Data.List (tails)
 import qualified Data.Map as Map
-import Data.Maybe (maybeToList)
+import Data.Maybe (listToMaybe, mapMaybe)
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Skylighting.Loader
@@ -34,9 +35,10 @@ syntaxesByExtension syntaxmap ext =
 -- | Returns a list of syntaxes appropriate for the given filename.
 syntaxesByFilename :: SyntaxMap -> String -> [Syntax]
 syntaxesByFilename syntaxmap fn =
-  [s | (glob, name) <- Map.toList (smExtensionIndex syntaxmap)
-      , matchGlob (Text.unpack glob) fn
-      , s <- maybeToList (Map.lookup name (smSyntaxes syntaxmap)) ]
+  mapMaybe (`Map.lookup` smSyntaxes syntaxmap) $ Set.toAscList $ Set.fromList
+    [ name | (glob, names) <- Map.toList (smExtensionIndex syntaxmap)
+           , matchGlob (Text.unpack glob) fn
+           , name <- names ]
 
 -- | Lookup a syntax by full name (case insensitive).
 syntaxByName :: SyntaxMap -> Text -> Maybe Syntax
@@ -60,9 +62,7 @@ lookupSyntax lang syntaxmap
   | otherwise =
     syntaxByName syntaxmap lang `mplus`
     syntaxByShortName syntaxmap lang `mplus`
-    (Map.lookup (Text.pack "*." <> Text.toLower lang)
-       (smExtensionIndex syntaxmap) >>= \n ->
-         Map.lookup n (smSyntaxes syntaxmap))
+    listToMaybe (syntaxesByExtension syntaxmap (Text.unpack lang))
 
 -- | Match filename against a glob pattern with asterisks.
 matchGlob :: String -> String -> Bool
