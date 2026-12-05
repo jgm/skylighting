@@ -1,5 +1,22 @@
 # Revision history for skylighting and skylighting-core
 
+## 0.15.1
+
+  * Embed syntax definitions as primitive string literals (#216).
+    The generated syntax modules contained `decode "..."` with
+    OverloadedStrings, so the serialized syntax was an ordinary string
+    literal.  Because it contains NUL and non-ASCII bytes, ghc stores it in
+    modified UTF-8, and at runtime it was decoded into a String and
+    repacked into a lazy ByteString before being decoded with binary.
+    skylighting-extract now emits a primitive string literal ("..."#),
+    which ghc stores as raw bytes, and wraps it with unsafePackLenLiteral,
+    which does not copy.  This roughly halves the cost of loading a
+    syntax definition, and makes the library slightly smaller.
+
+  * skylighting now depends directly on bytestring.
+
+  * Remove obsolete derivations of Typeable.
+
 ## 0.15.0.1
 
  * Update syntax definitions for csv, isocpp, json, perl, raku,
