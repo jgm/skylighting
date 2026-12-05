@@ -1,5 +1,4 @@
-import Criterion.Main
-import Criterion.Types (Config (..))
+import Test.Tasty.Bench
 import qualified Data.Map as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -21,13 +20,12 @@ main = do
   --                getDirectoryContents "xml"
   let xmlfiles = ["haskell.xml"]
   Right syntaxmap <- loadSyntaxesFromDir "xml"
-  defaultMainWith defaultConfig{ timeLimit = 10.0 }
-    $ parseBench xmlfiles : map (testBench syntaxmap) cases
+  defaultMain $ parseBench xmlfiles : map (testBench syntaxmap) cases
 
 parseBench :: [String] -> Benchmark
 parseBench xmls =
   bench "parse syntax definitions" $
-    nfIO ((Map.size . foldr addSyntaxDefinition mempty) <$> mapM addFile xmls)
+    nfIO ((Map.size . smSyntaxes . foldr addSyntaxDefinition mempty) <$> mapM addFile xmls)
    where addFile f = do
            result <- parseSyntaxDefinition ("xml" </> f)
            case result of

@@ -176,8 +176,8 @@ benchmark benchmark-skylighting
                    filepath,
                    text,
                    containers,
-                   criterion >= 1.0
-  Ghc-Options:   -rtsopts -Wall -fno-warn-unused-do-bind
+                   tasty-bench >= 0.3
+  Ghc-Options:   -rtsopts -with-rtsopts=-A32m -Wall -fno-warn-unused-do-bind
   if impl(ghc >= 8.4)
     ghc-options:       -fhide-source-paths
   if impl(ghc >= 8.10)
