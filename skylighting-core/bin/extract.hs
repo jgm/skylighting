@@ -1,7 +1,6 @@
 {-# LANGUAGE Arrows #-}
 
 import Data.Binary (encode)
-import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL
 import Data.List (intercalate, isInfixOf, sortOn)
 import qualified Data.Text as Text
@@ -77,8 +76,10 @@ main = do
                       | s <- syntaxes ]) ++ " ]\n" ++
          " ,smExtensionIndex = Map.fromList [\n     " ++
          (intercalate "\n    ,"
-           ["  " ++ show (map toLower e, sName s)
-               | s <- syntaxes, e <- sExtensions s ]) ++ " ]\n" ++
+           ["  " ++ show (e, names)
+               | (e, names) <- M.toList (M.fromListWith (flip (++))
+                    [ (e, [sName s]) | s <- syntaxes, e <- sExtensions s ]) ])
+           ++ " ]\n" ++
          " ,smNameIndex = Map.fromList [\n     " ++
          (intercalate "\n    ,"
            ["  " ++ show (Text.toLower $ sName s, sName s)

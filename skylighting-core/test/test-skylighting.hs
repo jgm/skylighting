@@ -89,6 +89,25 @@ main = do
       [ testCase "syntaxesByFilename" $
             ["Perl"] @=?
               map sName (syntaxesByFilename sMap "foo/bar.pl")
+      , testCase "syntaxesByFilename with a shared glob" $
+            ["C", "C++", "GCCExtensions", "ISO C++", "Objective-C",
+             "Objective-C++"] @=?
+              map sName (syntaxesByFilename sMap "foo.h")
+      , testCase "syntaxesByFilename is case-sensitive" $ do
+            ["Makefile"] @=? map sName (syntaxesByFilename sMap "Makefile")
+            ["GNU Assembler", "R Script"] @=?
+              map sName (syntaxesByFilename sMap "foo.S")
+      , testCase "lookupSyntax by extension picks the first syntax" $ do
+            Just "Bash" @=? sName <$> lookupSyntax "sh" sMap
+            Just "C" @=? sName <$> lookupSyntax "h" sMap
+            Just "GNU Assembler" @=? sName <$> lookupSyntax "s" sMap
+      , testCase "addSyntaxDefinition drops replaced extensions" $ do
+            let sMap' = case lookupSyntax "perl" sMap of
+                          Just s -> addSyntaxDefinition
+                                      s{ sExtensions = ["*.foo"] } sMap
+                          Nothing -> sMap
+            [] @=? map sName (syntaxesByFilename sMap' "bar.pl")
+            ["Perl"] @=? map sName (syntaxesByFilename sMap' "bar.foo")
       ]
     , testGroup "Doesn't hang or drop text on a mixed syntax sample" $
         map (noDropTest defConfig allcases) syntaxes

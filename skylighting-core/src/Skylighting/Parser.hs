@@ -39,16 +39,21 @@ import Control.Monad
 addSyntaxDefinition :: Syntax -> SyntaxMap -> SyntaxMap
 addSyntaxDefinition syntax sm =
   sm{ smSyntaxes =
-        M.insert (sName syntax) syntax (smSyntaxes sm)
+        M.insert name syntax (smSyntaxes sm)
     , smNameIndex =
-        M.insert (T.toLower $ sName syntax) (sName syntax) (smNameIndex sm)
+        M.insert (T.toLower name) name (smNameIndex sm)
     , smShortnameIndex =
-        M.insert (T.toLower $ sShortname syntax) (sName syntax)
-          (smShortnameIndex sm)
+        M.insert (T.toLower $ sShortname syntax) name
+          (M.filter (/= name) (smShortnameIndex sm))
     , smExtensionIndex =
-        foldr (\e -> M.insert (T.toLower $ T.pack e) (sName syntax))
-                       (smExtensionIndex sm) (sExtensions syntax)
+        foldr (\e -> M.insertWith (++) (T.pack e) [name])
+          (M.mapMaybe dropName (smExtensionIndex sm)) (sExtensions syntax)
     }
+ where
+  name = sName syntax
+  dropName names = case filter (/= name) names of
+                     [] -> Nothing
+                     names' -> Just names'
 
 -- | Scan a list of 'Syntax's and make sure that
 -- `IncludeRules` never asks for a syntax not in this

@@ -171,7 +171,7 @@ data SyntaxMap =
   { smSyntaxes       :: Map.Map Text Syntax -- ^ map name -> syntax
   , smNameIndex      :: Map.Map Text Text  -- ^ map lowercase name -> name
   , smShortnameIndex :: Map.Map Text Text  -- ^ map lowercase shortname -> name
-  , smExtensionIndex :: Map.Map Text Text  -- ^ map lowercase glob -> name
+  , smExtensionIndex :: Map.Map Text [Text] -- ^ map glob -> names
   }
   deriving (Show, Generic, Data)
 
@@ -181,7 +181,8 @@ instance Semigroup SyntaxMap where
     { smSyntaxes = smSyntaxes sm1 <> smSyntaxes sm2
     , smNameIndex = smNameIndex sm1 <> smNameIndex sm2
     , smShortnameIndex = smShortnameIndex sm1 <> smShortnameIndex sm2
-    , smExtensionIndex = smExtensionIndex sm1 <> smExtensionIndex sm2 }
+    , smExtensionIndex =
+        Map.unionWith (++) (smExtensionIndex sm1) (smExtensionIndex sm2) }
 
 instance Monoid SyntaxMap where
   mempty = SyntaxMap mempty mempty mempty mempty
