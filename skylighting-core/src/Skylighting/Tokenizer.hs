@@ -23,7 +23,7 @@ import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.UTF8 as UTF8
 import Data.CaseInsensitive (mk)
-import Data.Char (isAlphaNum, isAscii, isDigit, isLetter, isSpace, ord)
+import Data.Char (isAlphaNum, isAscii, isDigit, isLetter, isSpace, ord, toLower)
 import qualified Data.Map as Map
 import qualified Data.IntMap as IntMap
 import Data.Maybe (catMaybes)
@@ -352,6 +352,9 @@ takeChars numchars = do
 
 tryRule :: Rule -> ByteString -> TokenizerM (Maybe Token)
 tryRule _    ""  = mzero
+tryRule rule inp
+  | Just (c, _) <- UTF8.uncons inp
+  , not (canStartWith rule c) = mzero
 tryRule rule inp = do
   info $ "Trying rule " ++ show rule
   case rColumn rule of
@@ -438,6 +441,40 @@ tryRule rule inp = do
   addCaptures
   return mbtok'
 
+
+-- | False if the rule cannot match input beginning with the given
+-- character. Every matcher consumes at least one character, so this
+-- lets us skip rules without running them.
+canStartWith :: Rule -> Char -> Bool
+canStartWith rule c =
+  case rMatcher rule of
+    DetectChar d -> (dynamic && isDigit d) || c == d
+    Detect2Chars d _ -> (dynamic && isDigit d) || c == d
+    AnyChar cs -> c `Set.member` cs
+    RangeDetect d _ -> c == d
+    RegExpr re -> dynamic || reCanStartWith re c
+    Int -> isDigit c
+    HlCOct -> c == '0'
+    HlCHex -> c == '0'
+    Float -> isDigit c || c == '.'
+    HlCStringChar -> c == '\\'
+    HlCChar -> c == '\''
+    Keyword kwattr _ -> not (c `Set.member` keywordDelims kwattr)
+    StringDetect s -> dynamic || startsLike s
+    WordDetect s -> startsLike s
+    LineContinue d -> c == d
+    DetectSpaces -> not (isAscii c) || isSpace c
+    DetectIdentifier -> not (isAscii c) || isLetter c || c == '_'
+    IncludeRules _ -> True
+ where
+  dynamic = rDynamic rule
+  startsLike s =
+    case Text.uncons s of
+      Nothing -> True
+      Just (d, _)
+        | rCaseSensitive rule -> c == d
+        | isAscii c && isAscii d -> toLower c == toLower d
+        | otherwise -> True
 
 withAttr :: TokenType -> TokenizerM Text -> TokenizerM (Maybe Token)
 withAttr tt p = do
