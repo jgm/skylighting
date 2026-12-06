@@ -34,6 +34,7 @@ import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import Debug.Trace
 import Skylighting.Regex
 import Skylighting.Types
+import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty((:|)), (<|), toList)
 #if !MIN_VERSION_base(4,11,0)
 import Data.Semigroup
@@ -350,16 +351,20 @@ takeChars numchars = do
                       loopCounter = 0 }  -- input was consumed: progress
   return t
 
--- | Try the rules in order. Rules that cannot match the next character
--- are skipped, unless we are tracing, so that the trace shows every
--- rule.
+-- | Try the rules in order, skipping those that cannot match the next
+-- character.
 tryRules :: [Rule] -> ByteString -> TokenizerM (Maybe Token)
-tryRules rules inp = do
-  tr <- asks traceOutput
-  let rules' = case UTF8.uncons inp of
-                 Just (c, _) | not tr -> filter (`canStartWith` c) rules
-                 _ -> rules
-  msum (map (`tryRule` inp) rules')
+tryRules rules inp =
+  case UTF8.uncons inp of
+    Nothing -> msum (map (`tryRule` inp) rules)
+    Just (c, _) -> do
+      tr <- asks traceOutput
+      when tr $ do
+        let skipped = filter (not . (`canStartWith` c)) rules
+        unless (null skipped) $
+          info $ "Not trying rules " ++ intercalate ", " (map show skipped) ++
+                 ", because they cannot match " ++ show c
+      msum (map (`tryRule` inp) (filter (`canStartWith` c) rules))
 
 tryRule :: Rule -> ByteString -> TokenizerM (Maybe Token)
 tryRule _    ""  = mzero
