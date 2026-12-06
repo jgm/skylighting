@@ -134,9 +134,10 @@ decodeFromText = either fail return . Base64.decode . TE.encodeUtf8
 compileRE :: RE -> Either String (Regex, M.IntMap Regex)
 compileRE = _reCompiled
 
--- | False if no match of the regex can begin with the given
+-- | False if no non-empty match of the regex can begin with the given
 -- character (matches always start at the beginning of the input).
--- This is used to skip regex rules that cannot match.
+-- The tokenizer rejects empty matches, so this is used to skip regex
+-- rules that cannot match.
 reCanStartWith :: RE -> Char -> Bool
 reCanStartWith = _reCanStart
 
@@ -144,8 +145,8 @@ canStartWith :: Regex -> Char -> Bool
 canStartWith = fromMaybe (const True) . snd . firstChars
 
 -- Whether the regex can match the empty string, and a predicate
--- satisfied by every character a match can begin with (Nothing if
--- any character can).
+-- satisfied by every character a non-empty match can begin with
+-- (Nothing if any character can).
 firstChars :: Regex -> (Bool, Maybe (Char -> Bool))
 firstChars re =
   case re of
