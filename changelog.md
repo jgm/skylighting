@@ -1,5 +1,31 @@
 # Revision history for skylighting and skylighting-core
 
+## 0.16
+
+  * Change SyntaxMap type to include lookup indexes [API change].
+    SyntaxMap was previously just a map from names to syntaxes.
+    Now it is a data structure that includes both such a map
+    and a set of indices from lowercase names, shortnames, and
+    file globs to canonical syntax names. Thus, it contains
+    everything needed to look up a syntax, without needing to
+    materialize the syntaxes themselves.
+
+    Previously, lookups by shortname or extension required
+    materializing the synta . This meant that, in pandoc,
+    when one encountered a code block with an unknown syntax,
+    every syntax definition had to be decoded and checked.
+    (See <https://github.com/jgm/skylighting/pull/216>.)
+
+    The result is a significant speedup and allocation
+    reduction in some documents. Thanks to José Lorenzo Rodríguez
+    for some improvements to this patch and for the data that
+    motivated it.
+
+  * `resolveKeywords` is now a simple SyntaxMap -> SyntaxMap
+    transformation; this is easier to use. [API change]
+
+  * Switch benchmark from criterion to tasty-bench.
+
 ## 0.15.1
 
   * Embed syntax definitions as primitive string literals (#216).
