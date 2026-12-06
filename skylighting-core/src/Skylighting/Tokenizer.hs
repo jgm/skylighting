@@ -326,7 +326,7 @@ getToken = do
 getToken' :: Context -> ByteString -> Int -> TokenizerM (Maybe Token)
 getToken' context inp counter = do
   modify $ \st -> st{ loopCounter = counter + 1 }
-  msum (map (\r -> tryRule r inp) (cRules context)) <|>
+  tryRules (cRules context) inp <|>
      case cFallthroughContext context of
            [] | cFallthrough context -> Nothing <$ doContextSwitches [Pop]
               | otherwise -> do
@@ -350,11 +350,19 @@ takeChars numchars = do
                       loopCounter = 0 }  -- input was consumed: progress
   return t
 
+-- | Try the rules in order. Rules that cannot match the next character
+-- are skipped, unless we are tracing, so that the trace shows every
+-- rule.
+tryRules :: [Rule] -> ByteString -> TokenizerM (Maybe Token)
+tryRules rules inp = do
+  tr <- asks traceOutput
+  let rules' = case UTF8.uncons inp of
+                 Just (c, _) | not tr -> filter (`canStartWith` c) rules
+                 _ -> rules
+  msum (map (`tryRule` inp) rules')
+
 tryRule :: Rule -> ByteString -> TokenizerM (Maybe Token)
 tryRule _    ""  = mzero
-tryRule rule inp
-  | Just (c, _) <- UTF8.uncons inp
-  , not (canStartWith rule c) = mzero
 tryRule rule inp = do
   info $ "Trying rule " ++ show rule
   case rColumn rule of
@@ -406,7 +414,7 @@ tryRule rule inp = do
                    cname inp
   mbchildren <- do
     inp' <- gets input
-    msum (map (\r -> tryRule r inp') (rChildren rule)) <|> return Nothing
+    tryRules (rChildren rule) inp' <|> return Nothing
 
   mbtok' <- case mbtok of
                  Nothing -> return Nothing
@@ -571,7 +579,7 @@ includeRules mbattr (syn, con) inp = do
            " requires undefined context " ++
            Text.unpack con ++ "##" ++ Text.unpack syn
        Just c   -> do
-         mbtok <- msum (map (\r -> tryRule r inp) (cRules c))
+         mbtok <- tryRules (cRules c) inp
          modify $ \st -> st{ captures = Captures mempty }
          return $ case (mbtok, mbattr) of
                     (Just (NormalTok, xs), Just attr) -> Just (attr, xs)

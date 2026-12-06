@@ -22,10 +22,8 @@ import Data.Binary (Binary(..))
 import qualified Data.ByteString.Base64 as Base64
 import qualified Data.ByteString.Char8 as BS
 import Data.Data
+import Data.Maybe (fromMaybe)
 import qualified Data.IntMap.Strict as M
-import Data.Bits (setBit, testBit)
-import Data.Char (chr, ord)
-import Data.Word (Word64)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TE
 #if !MIN_VERSION_base(4,13,0)
@@ -143,20 +141,7 @@ reCanStartWith :: RE -> Char -> Bool
 reCanStartWith = _reCanStart
 
 canStartWith :: Regex -> Char -> Bool
-canStartWith re =
-  case snd (firstChars re) of
-    Nothing -> const True
-    Just f  ->
-      let lo = mask f 0
-          hi = mask f 64
-       in \c -> let n = ord c
-                in if n < 64 then testBit lo n
-                   else if n < 128 then testBit hi (n - 64)
-                   else f c
- where
-  mask :: (Char -> Bool) -> Int -> Word64
-  mask f base = foldr (\i m -> if f (chr (base + i)) then setBit m i else m)
-                      0 [0..63]
+canStartWith = fromMaybe (const True) . snd . firstChars
 
 -- Whether the regex can match the empty string, and a predicate
 -- satisfied by every character a match can begin with (Nothing if
