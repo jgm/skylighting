@@ -23,7 +23,7 @@ import Data.ByteString.Char8 (ByteString)
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.UTF8 as UTF8
 import Data.CaseInsensitive (mk)
-import Data.Char (isAlphaNum, isAscii, isDigit, isLetter, isSpace, ord)
+import Data.Char (isAlphaNum, isAscii, isDigit, isLetter, isSpace, ord, toLower)
 import qualified Data.Map as Map
 import qualified Data.IntMap as IntMap
 import Data.Maybe (catMaybes)
@@ -34,6 +34,7 @@ import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import Debug.Trace
 import Skylighting.Regex
 import Skylighting.Types
+import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty((:|)), (<|), toList)
 #if !MIN_VERSION_base(4,11,0)
 import Data.Semigroup
@@ -326,7 +327,7 @@ getToken = do
 getToken' :: Context -> ByteString -> Int -> TokenizerM (Maybe Token)
 getToken' context inp counter = do
   modify $ \st -> st{ loopCounter = counter + 1 }
-  msum (map (\r -> tryRule r inp) (cRules context)) <|>
+  tryRules (cRules context) inp <|>
      case cFallthroughContext context of
            [] | cFallthrough context -> Nothing <$ doContextSwitches [Pop]
               | otherwise -> do
@@ -349,6 +350,21 @@ takeChars numchars = do
                       column = column st + numchars,
                       loopCounter = 0 }  -- input was consumed: progress
   return t
+
+-- | Try the rules in order, skipping those that cannot match the next
+-- character.
+tryRules :: [Rule] -> ByteString -> TokenizerM (Maybe Token)
+tryRules rules inp =
+  case UTF8.uncons inp of
+    Nothing -> msum (map (`tryRule` inp) rules)
+    Just (c, _) -> do
+      tr <- asks traceOutput
+      when tr $ do
+        let skipped = filter (not . (`canStartWith` c)) rules
+        unless (null skipped) $
+          info $ "Not trying rules " ++ intercalate ", " (map show skipped) ++
+                 ", because they cannot match " ++ show c
+      msum (map (`tryRule` inp) (filter (`canStartWith` c) rules))
 
 tryRule :: Rule -> ByteString -> TokenizerM (Maybe Token)
 tryRule _    ""  = mzero
@@ -403,7 +419,7 @@ tryRule rule inp = do
                    cname inp
   mbchildren <- do
     inp' <- gets input
-    msum (map (\r -> tryRule r inp') (rChildren rule)) <|> return Nothing
+    tryRules (rChildren rule) inp' <|> return Nothing
 
   mbtok' <- case mbtok of
                  Nothing -> return Nothing
@@ -438,6 +454,40 @@ tryRule rule inp = do
   addCaptures
   return mbtok'
 
+
+-- | False if the rule cannot match input beginning with the given
+-- character. Every matcher consumes at least one character, so this
+-- lets us skip rules without running them.
+canStartWith :: Rule -> Char -> Bool
+canStartWith rule c =
+  case rMatcher rule of
+    DetectChar d -> (dynamic && isDigit d) || c == d
+    Detect2Chars d _ -> (dynamic && isDigit d) || c == d
+    AnyChar cs -> c `Set.member` cs
+    RangeDetect d _ -> c == d
+    RegExpr re -> dynamic || reCanStartWith re c
+    Int -> isDigit c
+    HlCOct -> c == '0'
+    HlCHex -> c == '0'
+    Float -> isDigit c || c == '.'
+    HlCStringChar -> c == '\\'
+    HlCChar -> c == '\''
+    Keyword kwattr _ -> not (c `Set.member` keywordDelims kwattr)
+    StringDetect s -> dynamic || startsLike s
+    WordDetect s -> startsLike s
+    LineContinue d -> c == d
+    DetectSpaces -> not (isAscii c) || isSpace c
+    DetectIdentifier -> not (isAscii c) || isLetter c || c == '_'
+    IncludeRules _ -> True
+ where
+  dynamic = rDynamic rule
+  startsLike s =
+    case Text.uncons s of
+      Nothing -> True
+      Just (d, _)
+        | rCaseSensitive rule -> c == d
+        | isAscii c && isAscii d -> toLower c == toLower d
+        | otherwise -> True
 
 withAttr :: TokenType -> TokenizerM Text -> TokenizerM (Maybe Token)
 withAttr tt p = do
@@ -534,7 +584,7 @@ includeRules mbattr (syn, con) inp = do
            " requires undefined context " ++
            Text.unpack con ++ "##" ++ Text.unpack syn
        Just c   -> do
-         mbtok <- msum (map (\r -> tryRule r inp) (cRules c))
+         mbtok <- tryRules (cRules c) inp
          modify $ \st -> st{ captures = Captures mempty }
          return $ case (mbtok, mbattr) of
                     (Just (NormalTok, xs), Just attr) -> Just (attr, xs)

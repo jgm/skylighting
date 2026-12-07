@@ -9,6 +9,7 @@ module Skylighting.Regex (
               , RE
               , pattern RE, reCaseSensitive, reMinimal, reString
               , compileRE
+              , reCanStartWith
               , compileRegex
               , matchRegex
               , matchRegexWithGroups
@@ -21,6 +22,7 @@ import Data.Binary (Binary(..))
 import qualified Data.ByteString.Base64 as Base64
 import qualified Data.ByteString.Char8 as BS
 import Data.Data
+import Data.Maybe (fromMaybe)
 import qualified Data.IntMap.Strict as M
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TE
@@ -37,6 +39,7 @@ data RE = RE'{
   , _reCaseSensitive :: Bool
   , _reMinimal       :: Bool
   , _reCompiled      :: Either String (Regex, M.IntMap Regex)
+  , _reCanStart      :: Char -> Bool
 }
 
 -- We define a smart constructor which also holds the compiled regex
@@ -46,11 +49,13 @@ data RE = RE'{
 {-# COMPLETE RE #-}
 pattern RE :: BS.ByteString -> Bool -> Bool -> RE
 pattern RE {reString, reCaseSensitive, reMinimal} <-
-  RE' reString reCaseSensitive reMinimal _ where
+  RE' reString reCaseSensitive reMinimal _ _ where
   RE str caseSensitive minimal =
-    RE' str caseSensitive minimal
-        (fmap (\r -> (r, extractCapturingGroups r))
-              (compileRegex caseSensitive minimal str))
+    RE' str caseSensitive minimal compiled
+        (either (const (const True)) (canStartWith . fst) compiled)
+   where
+    compiled = fmap (\r -> (r, extractCapturingGroups r))
+                    (compileRegex caseSensitive minimal str)
 
 -- Unfortunately this means we need to derive all the instances ourselves.
 
@@ -128,3 +133,47 @@ decodeFromText = either fail return . Base64.decode . TE.encodeUtf8
 -- 'RE' by the smart constructor).
 compileRE :: RE -> Either String (Regex, M.IntMap Regex)
 compileRE = _reCompiled
+
+-- | False if no non-empty match of the regex can begin with the given
+-- character (matches always start at the beginning of the input).
+-- The tokenizer rejects empty matches, so this is used to skip regex
+-- rules that cannot match.
+reCanStartWith :: RE -> Char -> Bool
+reCanStartWith = _reCanStart
+
+canStartWith :: Regex -> Char -> Bool
+canStartWith = fromMaybe (const True) . snd . firstChars
+
+-- Whether the regex can match the empty string, and a predicate
+-- satisfied by every character a non-empty match can begin with
+-- (Nothing if any character can).
+firstChars :: Regex -> (Bool, Maybe (Char -> Bool))
+firstChars re =
+  case re of
+    MatchChar f -> (False, Just f)
+    MatchAnyChar -> (False, Nothing)
+    MatchDynamic _ -> (True, Nothing)
+    MatchCaptured _ _ -> (True, Nothing)
+    Subroutine _ -> (True, Nothing)
+    MatchNull -> zeroWidth
+    AssertWordBoundary -> zeroWidth
+    AssertBeginning -> zeroWidth
+    AssertEnd -> zeroWidth
+    AssertPositive _ _ -> zeroWidth
+    AssertNegative _ _ -> zeroWidth
+    MatchSome r -> firstChars r
+    Lazy r -> firstChars r
+    Possessive r -> firstChars r
+    MatchCapture _ r -> firstChars r
+    MatchAlt r1 r2 ->
+      let (n1, f1) = firstChars r1
+          (n2, f2) = firstChars r2
+       in (n1 || n2, orP f1 f2)
+    MatchConcat r1 r2 ->
+      let (n1, f1) = firstChars r1
+          (n2, f2) = firstChars r2
+       in if n1 then (n2, orP f1 f2) else (False, f1)
+ where
+  zeroWidth = (True, Just (const False))
+  orP (Just f) (Just g) = Just (\c -> f c || g c)
+  orP _ _ = Nothing
