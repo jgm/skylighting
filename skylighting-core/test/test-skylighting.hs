@@ -6,6 +6,7 @@ module Main where
 import Data.Maybe
 import Data.Aeson (decode, encode)
 import Data.Algorithm.Diff
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Map as Map
 #if !MIN_VERSION_base(4,11,0)
@@ -127,6 +128,9 @@ main = do
                  Left e -> assertFailure ("regex does not compile: " <> show e))
                          $ getRegexesFromSyntax syn))
         syntaxes
+    , testGroup "Regexes only match where reCanStartWith allows" $
+        [ testProperty (Text.unpack (sName syn)) (p_can_start_with res)
+        | syn <- syntaxes, let res = staticRegexes syn, not (null res) ]
     , testGroup "Regex module" $ map regexTest regexTests
     , testGroup "Regex module compile errors" $
         map regexErrorTest regexErrorTests
@@ -401,6 +405,32 @@ p_no_drop cfg syntax t =
   case tokenize cfg syntax t of
        Right ts -> Text.lines t == map (mconcat . map tokToText) ts
        Left _   -> False
+
+staticRegexes :: Syntax -> [RE]
+staticRegexes syn =
+  [re | rule <- concatMap cRules (sContexts syn)
+      , not (rDynamic rule)
+      , RegExpr re <- [rMatcher rule]]
+
+-- A non-empty match must begin with a character accepted by
+-- reCanStartWith. Inputs are built mostly from the regex's own
+-- characters, so that matches are common.
+p_can_start_with :: [RE] -> Property
+p_can_start_with res =
+  forAll (elements res) $ \re ->
+    let alphabet = Text.unpack (TE.decodeUtf8 (reString re)) ++
+                   " \t\\_-.,;:'\"(){}[]<>aZ09\233\955\8364"
+    in  forAll (listOf (elements alphabet)) $ \s ->
+          case compileRE re of
+            Left _ -> property True
+            Right (regex, _) ->
+              case matchRegex regex (TE.encodeUtf8 (Text.pack s)) of
+                Just (m, _) | not (BS.null m), (c:_) <- s ->
+                  counterexample (show (reString re) ++ " matches " ++
+                                  show m ++ " but cannot start with " ++
+                                  show c)
+                    (reCanStartWith re c)
+                _ -> property True
 
 noDropTest :: TokenizerConfig -> [Text] -> Syntax -> TestTree
 noDropTest cfg inps syntax =
