@@ -413,17 +413,23 @@ staticRegexes syn =
       , RegExpr re <- [rMatcher rule]]
 
 -- A non-empty match must begin with a character accepted by
--- reCanStartWith. Inputs are built mostly from the regex's own
--- characters, so that matches are common.
+-- reCanStartWith. Inputs are mostly strings generated from the regex
+-- itself, so that nearly every regex gets matched.
 p_can_start_with :: [RE] -> Property
-p_can_start_with res =
-  forAll (elements res) $ \re ->
-    let alphabet = Text.unpack (TE.decodeUtf8 (reString re)) ++
-                   " \t\\_-.,;:'\"(){}[]<>aZ09\233\955\8364"
-    in  forAll (listOf (elements alphabet)) $ \s ->
-          case compileRE re of
-            Left _ -> property True
-            Right (regex, _) ->
+p_can_start_with = conjoin . map canStart
+ where
+  canStart re =
+    case compileRE re of
+      Left _ -> property True
+      Right (regex, _) ->
+        let pool = Text.unpack (TE.decodeUtf8 (reString re)) ++ [' '..'~'] ++
+                   "\t\n\233\955\8364"
+            input = do
+              prefix <- frequency [(4, fromMaybe "" <$> genMatch pool regex),
+                                   (1, pure "")]
+              suffix <- listOf (elements pool)
+              return (prefix ++ suffix)
+        in  forAll input $ \s ->
               case matchRegex regex (TE.encodeUtf8 (Text.pack s)) of
                 Just (m, _) | not (BS.null m), (c:_) <- s ->
                   counterexample (show (reString re) ++ " matches " ++
@@ -431,6 +437,33 @@ p_can_start_with res =
                                   show c)
                     (reCanStartWith re c)
                 _ -> property True
+
+-- | A string that is likely to match the regex, built from the
+-- characters in the pool. Text required by lookarounds is put at the
+-- end.
+genMatch :: [Char] -> Regex -> Gen (Maybe String)
+genMatch pool regex = fmap (uncurry (++)) <$> go regex
+ where
+  go :: Regex -> Gen (Maybe (String, String))
+  go re = case re of
+    MatchAnyChar -> one <$> elements pool
+    MatchChar f -> case filter f pool of
+                     [] -> pure Nothing
+                     cs -> one <$> elements cs
+    MatchSome r -> do
+      n <- chooseInt (1, 3)
+      fmap mconcat . sequence <$> vectorOf n (go r)
+    MatchAlt r1 r2 -> oneof [go r1, go r2]
+    MatchConcat r1 r2 -> do
+      a <- go r1
+      b <- go r2
+      return ((<>) <$> a <*> b)
+    MatchCapture _ r -> go r
+    Possessive r -> go r
+    Lazy r -> go r
+    AssertPositive _ r -> fmap (\(x, y) -> ("", x ++ y)) <$> go r
+    _ -> pure (Just ("", ""))
+  one c = Just ([c], "")
 
 noDropTest :: TokenizerConfig -> [Text] -> Syntax -> TestTree
 noDropTest cfg inps syntax =
