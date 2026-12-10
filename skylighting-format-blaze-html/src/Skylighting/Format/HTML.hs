@@ -177,7 +177,8 @@ styleToCss f = unlines $
   divspec ++ numberspec ++ colorspec ++ linkspec ++
     sort (map toCss (Map.toList (tokenStyles f)))
    where colorspec = pure . unwords $ [
-            "div.sourceCode\n  {"
+            -- Code blocks take their colors from the outer div.
+            "div.sourceCode, :not(pre) > code.sourceCode\n  {"
           , maybe "" (\c -> "color: "            ++ fromColor c ++ ";") (defaultColor f)
           , maybe "" (\c -> "background-color: " ++ fromColor c ++ ";") (backgroundColor f)
           , "}"
