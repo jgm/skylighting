@@ -1,5 +1,21 @@
 # Revision history for skylighting and skylighting-core
 
+## 0.16.1
+
+  * Update syntax definitions for cmake, markdown, orgmode, rest, toml,
+    typst, xml.
+
+  * Test that regexes only match where reCanStartWith allows.
+
+  * Performance optimization: skip rules that cannot match the
+    next character (#219, José Lorenzo Rodríguez). Every matcher
+    consumes at least one character, so a rule can only match if
+    the current character can start a match. Check this before
+    trying a rule. For regex rules, the set of possible first
+    characters is computed once, alongside the compiled regex.
+
+  * Skylighting.Regex exports `reCanStartWith` [API change].
+
 ## 0.16
 
   * Change SyntaxMap type to include lookup indexes [API change].
