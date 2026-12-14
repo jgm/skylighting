@@ -94,7 +94,7 @@
 <!ENTITY checkbox "\[[ x]\](?=\s)">
 ]>
 
-<language name="Markdown" version="33" kateversion="6.22" section="Markup" extensions="*.md;*.mmd;*.markdown;*.md.html" mimetype="text/markdown" priority="15" author="Darrin Yeager, Claes Holmerson" license="GPL,BSD">
+<language name="Markdown" version="34" kateversion="6.22" section="Markup" extensions="*.md;*.mmd;*.markdown;*.md.html" mimetype="text/markdown" priority="15" author="Darrin Yeager, Claes Holmerson" license="GPL,BSD">
   <highlighting>
     <contexts>
       <!-- Start of the Markdown document: find metadata or code block -->
@@ -657,7 +657,7 @@
       <itemData name="Strong-Emphasis Text" defStyleNum="dsNormal" italic="true" bold="true"/>
       <itemData name="Strikethrough Text" defStyleNum="dsNormal" strikeOut="true"/>
       <itemData name="Highlight Text" defStyleNum="dsAlert"/>
-      <itemData name="Normal Text: Link" defStyleNum="dsNormal" underline="true" spellChecking="false"/>
+      <itemData name="Normal Text: Link" defStyleNum="dsNormal" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="Horizontal Rule" defStyleNum="dsNormal" bold="true" spellChecking="false"/>
       <itemData name="Line Break" defStyleNum="dsNormal" underline="true" color="#999999" spellChecking="false"/>
       <itemData name="Header H1" defStyleNum="dsFunction" bold="true"/>
@@ -673,7 +673,7 @@
       <itemData name="Blockquote: Strong-Emphasis Text" defStyleNum="dsAttribute" italic="true" bold="true"/>
       <itemData name="Blockquote: Strikethrough Text" defStyleNum="dsAttribute" strikeOut="true"/>
       <itemData name="Blockquote: Highlight Text" defStyleNum="dsAlert"/>
-      <itemData name="Blockquote: Link" defStyleNum="dsAttribute" underline="true" spellChecking="false"/>
+      <itemData name="Blockquote: Link" defStyleNum="dsAttribute" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="List" defStyleNum="dsSpecialString" bold="1" spellChecking="false"/>
       <itemData name="Number List" defStyleNum="dsSpecialString" spellChecking="false"/>
       <itemData name="List: Normal Text" defStyleNum="dsNormal"/>
@@ -682,7 +682,7 @@
       <itemData name="List: Strong-Emphasis Text" defStyleNum="dsNormal" italic="true" bold="true"/>
       <itemData name="List: Strikethrough Text" defStyleNum="dsNormal" strikeOut="true"/>
       <itemData name="List: Highlight Text" defStyleNum="dsAlert"/>
-      <itemData name="List: Link" defStyleNum="dsNormal" underline="true" spellChecking="false"/>
+      <itemData name="List: Link" defStyleNum="dsNormal" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="List: Checkbox" defStyleNum="dsVariable" spellChecking="false"/>
       <itemData name="Comment" defStyleNum="dsComment"/>
       <itemData name="Code" defStyleNum="dsInformation"/>
@@ -690,20 +690,20 @@
       <itemData name="Table" defStyleNum="dsPreprocessor"/>
       <itemData name="Emoji" defStyleNum="dsSpecialChar" spellChecking="false"/>
       <itemData name="Auto-Link" defStyleNum="dsOthers" spellChecking="false"/>
-      <itemData name="Link" defStyleNum="dsOthers" underline="true" spellChecking="false"/>
+      <itemData name="Link" defStyleNum="dsOthers" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="Mailto-Link" defStyleNum="dsOthers" spellChecking="false"/>
       <itemData name="Email" defStyleNum="dsOthers" italic="true" underline="true" spellChecking="false"/>
       <itemData name="Footnote" defStyleNum="dsOthers" italic="true"/>
       <itemData name="Reference-Link" defStyleNum="dsComment" italic="false"/>
       <itemData name="Reference-Link Name" defStyleNum="dsOthers" underline="true" italic="false"/>
       <itemData name="Reference-Link ID" defStyleNum="dsComment" italic="false"/>
-      <itemData name="Reference-Link: Link" defStyleNum="dsComment" underline="true" italic="false" spellChecking="false"/>
+      <itemData name="Reference-Link: Link" defStyleNum="dsComment" underline="true" italic="false" spellChecking="false" hyperlink="true"/>
       <itemData name="Reference-Link: Email" defStyleNum="dsComment" italic="true" underline="true" spellChecking="false"/>
       <itemData name="Reference-Link Target" defStyleNum="dsOthers" italic="false" bold="false"/>
-      <itemData name="Reference-Link Target: Link" defStyleNum="dsOthers" underline="true" spellChecking="false"/>
+      <itemData name="Reference-Link Target: Link" defStyleNum="dsOthers" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="Inline Image" defStyleNum="dsAlert" italic="false" bold="false"/>
       <itemData name="Reference Image" defStyleNum="dsAlert" italic="false" bold="false"/>
-      <itemData name="Inline Image: Link" defStyleNum="dsAlert" italic="false" bold="false" underline="true"/>
+      <itemData name="Inline Image: Link" defStyleNum="dsAlert" italic="false" bold="false" underline="true" hyperlink="true"/>
       <itemData name="Metadata Title" defStyleNum="dsAnnotation"/>
       <itemData name="Metadata" defStyleNum="dsComment" italic="0"/>
       <itemData name="Backslash Escape" defStyleNum="dsSpecialChar" spellChecking="false"/>

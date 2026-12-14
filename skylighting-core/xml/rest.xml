@@ -14,7 +14,7 @@
   Copyright 2010 Matt Williams (matt@milliams.com)
   Copyright 2014 Matthew Woehlke (mw_triad@users.sourceforge.net)
   -->
-<language name="reStructuredText" extensions="*.rst" section="Markup" mimetype="text/x-rst" version="10" kateversion="5.0" casesensitive="1">
+<language name="reStructuredText" extensions="*.rst" section="Markup" mimetype="text/x-rst" version="11" kateversion="5.0" casesensitive="1">
 
   <highlighting>
 
@@ -104,7 +104,7 @@
       <itemData name="DefaultRole" defStyleNum="dsDecVal" />
       <itemData name="Code" defStyleNum="dsDataType" />
       <itemData name="Comment" defStyleNum="dsComment" />
-      <itemData name="StandaloneHyperlink" defStyleNum="dsOthers" />
+      <itemData name="StandaloneHyperlink" defStyleNum="dsOthers" hyperlink="true" />
     </itemDatas>
 
   </highlighting>

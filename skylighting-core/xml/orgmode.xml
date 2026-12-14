@@ -33,7 +33,7 @@
 
 <!-- org syntax spec: https://orgmode.org/worg/dev/org-syntax.html -->
 <!-- syntax highlight: https://docs.kde.org/stable5/en/kate/katepart/highlight.html -->
-<language name="Org Mode" version="9" kateversion="6.22" section="Markup" extensions="*.org" priority="15" author="Gary Wang" license="MIT">
+<language name="Org Mode" version="11" kateversion="6.22" section="Markup" extensions="*.org" priority="15" author="Gary Wang" license="MIT">
   <highlighting>
     <list name="org-todo-keywords-todo">
       <item>TODO</item>
@@ -87,6 +87,7 @@
         <keyword String="org-todo-keywords-canceled" attribute="Keyword Canceled" context="#stay" />
         <RegExpr attribute="Cookie: Priority" String="\[#(?:[A-Z\d]+)\]" lookAhead="false"/>
         <RegExpr attribute="Cookie: Statistics" String="\[[\d/%]+\]" lookAhead="false"/>
+        <RegExpr attribute="Tag" context="#stay" String="\s:([a-zA-Z0-9_@#%]+:)+\s*$"/>
       </context>
       <context name="list" attribute="List: Normal Text" lineEndContext="#stay">
         <RegExpr context="#pop" String="^\s*\S" column="0" lookAhead="true"/>
@@ -323,7 +324,7 @@
     </contexts>
     <itemDatas>
       <itemData name="Normal Text" defStyleNum="dsNormal"/>
-      <itemData name="Normal Text: Link" defStyleNum="dsNormal" underline="true" spellChecking="false"/>
+      <itemData name="Normal Text: Link" defStyleNum="dsNormal" underline="true" spellChecking="false" hyperlink="true"/>
       <itemData name="Bold Text" defStyleNum="dsNormal" bold="true"/>
       <itemData name="Underline Text" defStyleNum="dsNormal" underline="true"/>
       <itemData name="Italic Text" defStyleNum="dsNormal" italic="true"/>
@@ -336,6 +337,7 @@
       <itemData name="Cookie: Priority" defStyleNum="dsInformation" spellChecking="false"/>
       <itemData name="Cookie: Statistics" defStyleNum="dsInformation" spellChecking="false"/>
       <itemData name="Heading" defStyleNum="dsFunction"/>
+      <itemData name="Tag" defStyleNum="dsFunction" bold="true" spellChecking="false"/>
       <itemData name="List" defStyleNum="dsSpecialString" bold="1" spellChecking="false"/>
       <itemData name="List: Normal Text" defStyleNum="dsNormal"/>
       <itemData name="List: Checkbox" defStyleNum="dsVariable" spellChecking="false"/>

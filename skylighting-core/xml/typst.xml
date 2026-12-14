@@ -7,6 +7,10 @@
     <!ENTITY ident "&ident0;&identn;*">
     <!ENTITY boundl "(?&lt;!&ident0;)">
     <!ENTITY boundr "(?!&identn;)">
+    <!-- A name immediately after a dot is a field, even if it spells a keyword. -->
+    <!ENTITY code-delimiters "\s(){}\[\].,:;$&lt;&gt;=!+*/−&quot;`">
+    <!ENTITY keyword-start "(?&lt;![^&code-delimiters;]|\.)">
+    <!ENTITY keyword-end "(?=[&code-delimiters;]|$)">
     <!ENTITY fmtbdl "(?&lt;=\W|^)">
     <!ENTITY fmtbdr "(?=\W|$)">
 ]>
@@ -19,7 +23,7 @@
 
 <language
     name="Typst"
-    version="1"
+    version="2"
     kateversion="5.79"
     section="Markup"
     extensions="*.typ"
@@ -118,7 +122,7 @@
                 <WordDetect String="show" attribute="Code Keyword" context="#pop!Show" />
                 <WordDetect String="set" attribute="Code Keyword" context="#pop!Set" />
                 <WordDetect String="let" attribute="Code Keyword" context="#pop!Let" />
-                <WordDetect String="if" attribute="Control Flow" context="#pop!If" />
+                <WordDetect String="if" attribute="Control Flow" context="#pop!Inline If Condition" />
                 <WordDetect String="else" attribute="Control Flow" />
                 <WordDetect String="while" attribute="Control Flow" context="#pop!While" />
                 <WordDetect String="for" attribute="Control Flow" context="#pop!For" />
@@ -246,6 +250,51 @@
                 <DetectChar char="{" attribute="Operator" context="#pop!Code Block" beginRegion="Code Block" />
                 <DetectChar char="[" attribute="Operator" context="#pop!Markup Block" beginRegion="Markup Block" />
                 <IncludeRules context="Nested Code" />
+            </context>
+
+            <context name="Inline If Condition" attribute="Code" lineEndContext="#pop" fallthroughContext="#pop!Inline If Then">
+                <!-- A block where an operand is expected is part of the condition. -->
+                <RegExpr String="\h+" />
+                <IncludeRules context="Comment Rules" />
+                <DetectChar char="{" attribute="Operator" context="#pop!Inline If Code Condition" beginRegion="Code Block" />
+                <DetectChar char="[" attribute="Operator" context="#pop!Inline If Markup Condition" beginRegion="Markup Block" />
+            </context>
+            <context name="Inline If Code Condition" attribute="Code">
+                <DetectChar char="}" attribute="Operator" context="#pop!Inline If Then" endRegion="Code Block" />
+                <IncludeRules context="Code Block" />
+            </context>
+            <context name="Inline If Markup Condition" attribute="Normal Text">
+                <DetectChar char="]" attribute="Operator" context="#pop!Inline If Then" endRegion="Markup Block" />
+                <IncludeRules context="Markup Block" />
+            </context>
+            <context name="Inline If Then" attribute="Code" lineEndContext="#pop">
+                <RegExpr String="\h+" />
+                <RegExpr String="\v+" lookAhead="1" context="#pop" />
+                <DetectChar char="{" attribute="Operator" context="#pop!Inline If Code Branch" beginRegion="Code Block" />
+                <DetectChar char="[" attribute="Operator" context="#pop!Inline If Markup Branch" beginRegion="Markup Block" />
+                <RegExpr String="&keyword-start;(?:and|or|not)&keyword-end;" context="#pop!Inline If Condition" />
+                <RegExpr String="(?:&keyword-start;in&keyword-end;|&lt;=|&lt;(?!&identn;)|!=|[&gt;=+*−-]=?|/(?![/*])=?)" attribute="Operator" context="#pop!Inline If Condition" />
+                <IncludeRules context="Nested Code" />
+            </context>
+            <context name="Inline If Code Branch" attribute="Code">
+                <DetectChar char="}" attribute="Operator" context="#pop!Inline If Else" endRegion="Code Block" />
+                <IncludeRules context="Code Block" />
+            </context>
+            <context name="Inline If Markup Branch" attribute="Normal Text">
+                <DetectChar char="]" attribute="Operator" context="#pop!Inline If Else" endRegion="Markup Block" />
+                <IncludeRules context="Markup Block" />
+            </context>
+            <context name="Inline If Else" attribute="Code" lineEndContext="#pop" fallthroughContext="#pop">
+                <RegExpr String="\h+(?=else&keyword-end;|/\*)" />
+                <IncludeRules context="Comment Rules" />
+                <RegExpr String="else&keyword-end;" attribute="Control Flow" context="#pop!Inline Else Branch" />
+            </context>
+            <context name="Inline Else Branch" attribute="Code" lineEndContext="#pop" fallthroughContext="#pop">
+                <RegExpr String="\h+" />
+                <IncludeRules context="Comment Rules" />
+                <RegExpr String="if&keyword-end;" attribute="Control Flow" context="#pop!Inline If Condition" />
+                <DetectChar char="{" attribute="Operator" context="#pop!Code Block" beginRegion="Code Block" />
+                <DetectChar char="[" attribute="Operator" context="#pop!Markup Block" beginRegion="Markup Block" />
             </context>
 
             <context name="While" attribute="Code">
