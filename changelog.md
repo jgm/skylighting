@@ -16,6 +16,9 @@
 
   * Skylighting.Regex exports `reCanStartWith` [API change].
 
+  * skylighting-format-blaze-html: Apply HTML theme background
+    colors to highlighted inline code (Akshay Kumar Sharma, #207).
+
 ## 0.16
 
   * Change SyntaxMap type to include lookup indexes [API change].
