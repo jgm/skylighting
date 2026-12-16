@@ -9,11 +9,12 @@ module Skylighting.Parser ( parseSyntaxDefinition
                           , missingIncludes
                           ) where
 
-import qualified Data.String as String
-import qualified Data.ByteString.Lazy.Char8 as BL
+import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as B8
+import qualified Data.ByteString.Lazy as BL
 import Data.Char (isAlphaNum, toUpper)
 import qualified Data.Map as M
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -25,8 +26,9 @@ import Safe
 import Skylighting.Regex
 import Skylighting.Types
 import System.FilePath
-import Text.XML
-import qualified Control.Exception as E
+import Text.XML.Fast (Document(..), Element(..), Node(..), Prolog(..),
+                      Doctype(..), parse, renderError,
+                      attr, childrenNamed, children, toText)
 import Control.Monad.Trans.Except
 import Control.Monad.Error.Class
 import Control.Monad.Identity
@@ -102,24 +104,68 @@ vBool defaultVal value = case value of
 -- functions in Skylighting.Loader do this automatically.
 parseSyntaxDefinition :: FilePath -> IO (Either String Syntax)
 parseSyntaxDefinition fp = do
-  bs <- BL.readFile fp
-  case parseText def (toTextLazy bs) of
-    Left e    -> return $ Left $ E.displayException e
+  bs <- B.readFile fp
+  case parseXml bs of
+    Left e    -> return $ Left e
     Right doc -> runExceptT (documentToSyntax fp doc)
- where
-  toTextLazy = TLE.decodeUtf8 . filterCRs . dropBOM
-  dropBOM bs =
-         if "\xEF\xBB\xBF" `BL.isPrefixOf` bs
-            then BL.drop 3 bs
-            else bs
-  filterCRs = BL.filter (/='\r')
 
 parseSyntaxDefinitionFromText ::
   FilePath -> TL.Text -> Either String Syntax
 parseSyntaxDefinitionFromText fp xml =
-    case parseText def xml of
-      Left e    -> Left $ E.displayException e
+    case parseXml (BL.toStrict (TLE.encodeUtf8 xml)) of
+      Left e    -> Left e
       Right doc -> runIdentity $ runExceptT $ documentToSyntax fp doc
+
+-- | Parse XML (fast-xml handles a BOM itself).
+--
+-- Many syntax definitions declare entities like @<!ENTITY tab "&#9;">@
+-- and use them in attribute values, e.g. @String=" &tab;"@, expecting
+-- a tab.  But per the XML spec, the character reference is expanded
+-- when the entity is declared (4.5), so the replacement text is a
+-- literal tab, and attribute-value normalization (3.3.3) turns literal
+-- whitespace from entity replacement text into a space.  (A character
+-- reference written directly in the attribute would be kept.)  KDE's
+-- parser and xml-conduit don't normalize here, and the syntax files
+-- depend on that.
+--
+-- fast-xml follows the spec, so we escape whitespace character
+-- references in the internal subset: @&#9;@ becomes @&#38;#9;@, making
+-- the entity's replacement text the reference @&#9;@ itself, which
+-- normalization then keeps as a tab.  We locate the subset via the
+-- verbatim copy fast-xml gives us, and reparse only if it changed.
+parseXml :: B.ByteString -> Either String Document
+parseXml bs' =
+  case parse bs of
+    Left e -> Left $ renderError e
+    Right doc ->
+      case prologDoctype (docProlog doc) >>= doctypeInternalSubset of
+        Just subset
+          | subset' <- escapeWhitespaceRefs subset
+          , subset' /= subset
+          , (before, after) <- B.breakSubstring subset bs
+          , not (B.null after)
+          -> either (Left . renderError) Right $
+               parse (before <> subset' <> B.drop (B.length subset) after)
+        _ -> Right doc
+ where
+  bs = B.filter (/= 13) bs' -- remove CRs
+
+-- | Replace @&#@ with @&#38;#@ in character references to tab,
+-- newline, or carriage return.
+escapeWhitespaceRefs :: B.ByteString -> B.ByteString
+escapeWhitespaceRefs t =
+  case B.breakSubstring "&#" t of
+    (before, rest)
+      | B.null rest -> before
+      | otherwise ->
+          let (ref, rest') = B.break (== 59) (B.drop 2 rest) -- ';'
+              isWs = case B8.unpack ref of
+                       'x':hex -> readMay ("0x" ++ hex) `elem` wsCodes
+                       dec     -> readMay dec `elem` wsCodes
+           in before <> (if isWs then "&#38;#" else "&#") <> ref <>
+                escapeWhitespaceRefs rest'
+ where
+  wsCodes = map Just [9, 10, 13 :: Int]
 
 -- | Resolve Keyword matchers that refer to lists; following up
 -- include directives in the syntax map and producing WordSets.
@@ -152,7 +198,7 @@ documentToSyntax :: Monad m
                  => FilePath -- ^ used for short name
                  -> Document
                  -> ExceptT String m Syntax
-documentToSyntax fp Document{ documentRoot = rootEl } = do
+documentToSyntax fp Document{ docRoot = rootEl } = do
   unless (elementName rootEl == "language") $
     throwError "Root element is not language"
   let filename = takeFileName fp
@@ -197,28 +243,25 @@ documentToSyntax fp Document{ documentRoot = rootEl } = do
            , sStartingContext = startingContext
            }
 
-elementNamed :: String -> Node -> Bool
-elementNamed name (NodeElement el) = elementName el == String.fromString name
-elementNamed _ _ = False
+getElementsNamed :: B.ByteString -> Element -> [Element]
+getElementsNamed = childrenNamed
 
-getElementsNamed :: String -> Element -> [Element]
-getElementsNamed name node =
-  [el | NodeElement el <- filter (elementNamed name) (elementNodes node)]
-
-getAttrValue :: String -> Element -> Text
-getAttrValue key el = fromMaybe mempty $ M.lookup (String.fromString key)
-                                       $ elementAttributes el
+getAttrValue :: B.ByteString -> Element -> Text
+getAttrValue key el = maybe mempty toText $ attr key el
 
 getTextContent :: Element -> Text
 getTextContent el =
-  mconcat [t | NodeContent t <- elementNodes el]
+  toText $ mconcat [t | n <- elementChildren el
+                      , t <- case n of
+                               NodeText t' -> [t']
+                               NodeCData t' -> [t']
+                               _ -> []]
 
 getList :: Monad m => Element -> ExceptT String m (Text, [ListItem])
 getList el = do
-  case M.lookup "name" (elementAttributes el) of
+  case attr "name" el of
     Nothing   -> throwError "No name attribute on list"
-    Just name -> (name,) <$>
-                   mapM toListItem [el' | NodeElement el' <- elementNodes el]
+    Just name -> (toText name,) <$> mapM toListItem (children el)
  where
    toListItem el' = case elementName el' of
                       "item"    -> return $ Item $ T.strip $ getTextContent el'
@@ -239,7 +282,7 @@ getParser :: Monad m
           => Text -> ItemData -> M.Map Text [ListItem] -> KeywordAttr
           -> Text -> Element -> ExceptT String m Rule
 getParser syntaxname itemdatas lists kwattr cattr el = do
-  let name = nameLocalName . elementName $ el
+  let name = toText $ elementName el
   let attribute = getAttrValue "attribute" el
   let context = getAttrValue "context" el
   let char0 = readChar $ getAttrValue "char" el
@@ -264,8 +307,8 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
   let column' = getAttrValue "column" el
   let dynamic = vBool False $ getAttrValue "dynamic" el
   let minimal = vBool False $ getAttrValue "minimal" el
-  children <- mapM (getParser syntaxname itemdatas lists kwattr attribute)
-                  [e | NodeElement e <- elementNodes el ]
+  childRules <- mapM (getParser syntaxname itemdatas lists kwattr attribute)
+                  (children el)
   let tildeRegex = name == "RegExpr" && T.take 1 str' == "^"
   let str = if tildeRegex then T.drop 1 str' else str'
   let column = if tildeRegex
@@ -294,8 +337,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                  -- weakDeliminator attributes adjust its delimiters
                  -- (as in KDE):
                  "keyword" -> return $
-                   let kwattr' = if M.member (String.fromString "insensitive")
-                                      (elementAttributes el)
+                   let kwattr' = if isJust (attr "insensitive" el)
                                     then kwattr{ keywordCaseSensitive =
                                                    not insensitive }
                                     else kwattr
@@ -328,7 +370,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                , rWordDelimiters = ruleDelims
                , rDynamic = dynamic
                , rCaseSensitive = not insensitive
-               , rChildren = children
+               , rChildren = childRules
                , rContextSwitch = if name == "IncludeRules"
                                      then []
                                      else contextSwitches
@@ -355,7 +397,7 @@ getContext syntaxname itemDatas lists kwattr el = do
   let dynamic = vBool False $ getAttrValue "dynamic" el
 
   parsers <- mapM (getParser syntaxname itemDatas lists kwattr attribute)
-                  [e | NodeElement e <- elementNodes el ]
+                  (children el)
 
   return $ Context {
             cName = name
