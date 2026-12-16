@@ -1,5 +1,9 @@
 # Revision history for skylighting and skylighting-core
 
+## 0.16.1.1
+
+  * Use fast-xml instead of xml-conduit to parse definitions.
+
 ## 0.16.1
 
   * Update syntax definitions for cmake, markdown, orgmode, rest, toml,
