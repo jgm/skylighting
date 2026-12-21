@@ -1,5 +1,15 @@
 # Revision history for skylighting and skylighting-core
 
+## 0.16.2
+
+  * Compress embedded syntax definitions with zlib.
+    The binary serialization of each syntax definition is now
+    zlib-compressed before being embedded in the generated
+    Skylighting.Syntax.* modules, and decompressed before decoding.
+    This reduces the embedded data from about 7.5 MB to 1.3 MB,
+    shrinking executables by about 6 MB, with negligible runtime cost.
+    Adds a dependency on zlib to skylighting and skylighting-extract.
+
 ## 0.16.1.1
 
   * Use fast-xml instead of xml-conduit to parse definitions.
