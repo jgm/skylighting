@@ -192,7 +192,8 @@ executable skylighting-extract
                        binary,
                        bytestring,
                        containers,
-                       directory
+                       directory,
+                       zlib >= 0.6 && < 0.8
   if flag(executable)
     buildable:         True
   else

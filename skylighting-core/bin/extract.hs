@@ -1,5 +1,7 @@
 {-# LANGUAGE Arrows #-}
 
+import Codec.Compression.Zlib (bestCompression, compressLevel, compressWith,
+                               defaultCompressParams)
 import Data.Binary (encode)
 import qualified Data.ByteString.Lazy as BL
 import Data.List (intercalate, isInfixOf, sortOn)
@@ -93,7 +95,8 @@ writeModuleFor :: Syntax -> IO ()
 writeModuleFor syn = do
   let fp = toPathName syn
   putStrLn $ "Writing " ++ fp
-  let bytes = encode syn
+  let bytes = compressWith defaultCompressParams{ compressLevel = bestCompression }
+                (encode syn)
   writeFile fp $ unlines $
     [ "{-# LANGUAGE MagicHash #-}"
     , "-- | Automatically generated syntax definition for " ++
@@ -105,12 +108,13 @@ writeModuleFor syn = do
     , ""
     , "import Skylighting.Types"
     , "import Data.Binary (decode)"
+    , "import Codec.Compression.Zlib (decompress)"
     , "import qualified Data.ByteString.Lazy as BL"
     , "import Data.ByteString.Internal (unsafePackLenLiteral)"
     , ""
     , "-- | Syntax definition for " ++ Text.unpack (sName syn) ++ "."
     , "syntax :: Syntax"
-    , "syntax = decode $ BL.fromStrict $ unsafePackLenLiteral " ++
+    , "syntax = decode $ decompress $ BL.fromStrict $ unsafePackLenLiteral " ++
         show (BL.length bytes)
     , "  " ++ show bytes ++ "#" ]
 
@@ -124,6 +128,9 @@ writeModuleFor syn = do
 -- ("..."#), which ghc stores as raw bytes, and wrapped in a
 -- ByteString without copying.  An ordinary string literal would be
 -- decoded into a String and repacked every time a syntax is loaded.
+--
+-- The serialization is compressed with zlib, which reduces the size
+-- of the embedded data (and hence of executables) by a factor of ~5.
 
 toPathName :: Syntax -> String
 toPathName s =
