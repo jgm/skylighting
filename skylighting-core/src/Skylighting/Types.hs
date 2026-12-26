@@ -127,7 +127,10 @@ instance Binary ContextSwitch
 -- highlighting "context."
 data Rule = Rule{
     rMatcher          :: !Matcher
-  , rAttribute        :: !TokenType
+  , rAttribute        :: !(Maybe TokenType)
+    -- ^ 'Nothing' if the rule doesn't specify an attribute: matched
+    -- text then gets the attribute of the context we are in after the
+    -- rule's context switches.
   , rIncludeAttribute :: !Bool
   , rWordDelimiters   :: Set.Set Char
   , rDynamic          :: !Bool

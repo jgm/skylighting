@@ -280,8 +280,8 @@ splitContext t =
 
 getParser :: Monad m
           => Text -> ItemData -> M.Map Text [ListItem] -> KeywordAttr
-          -> Text -> Element -> ExceptT String m Rule
-getParser syntaxname itemdatas lists kwattr cattr el = do
+          -> Element -> ExceptT String m Rule
+getParser syntaxname itemdatas lists kwattr el = do
   let name = toText $ elementName el
   let attribute = getAttrValue "attribute" el
   let context = getAttrValue "context" el
@@ -307,7 +307,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
   let column' = getAttrValue "column" el
   let dynamic = vBool False $ getAttrValue "dynamic" el
   let minimal = vBool False $ getAttrValue "minimal" el
-  childRules <- mapM (getParser syntaxname itemdatas lists kwattr attribute)
+  childRules <- mapM (getParser syntaxname itemdatas lists kwattr)
                   (children el)
   let tildeRegex = name == "RegExpr" && T.take 1 str' == "^"
   let str = if tildeRegex then T.drop 1 str' else str'
@@ -362,10 +362,7 @@ getParser syntaxname itemdatas lists kwattr cattr el = do
                  _ -> throwError $ "Unknown element " ++ T.unpack name
 
   return $ Rule{ rMatcher = matcher
-               , rAttribute = fromMaybe NormalTok $
-                    if T.null attribute
-                       then M.lookup cattr itemdatas
-                       else M.lookup attribute itemdatas
+               , rAttribute = M.lookup attribute itemdatas
                , rIncludeAttribute = includeAttrib
                , rWordDelimiters = ruleDelims
                , rDynamic = dynamic
@@ -396,7 +393,7 @@ getContext syntaxname itemDatas lists kwattr el = do
   let fallthroughContext = getAttrValue "fallthroughContext" el
   let dynamic = vBool False $ getAttrValue "dynamic" el
 
-  parsers <- mapM (getParser syntaxname itemDatas lists kwattr attribute)
+  parsers <- mapM (getParser syntaxname itemDatas lists kwattr)
                   (children el)
 
   return $ Context {

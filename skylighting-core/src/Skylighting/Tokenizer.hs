@@ -26,7 +26,7 @@ import Data.CaseInsensitive (mk)
 import Data.Char (isAlphaNum, isAscii, isDigit, isLetter, isSpace, ord, toLower)
 import qualified Data.Map as Map
 import qualified Data.IntMap as IntMap
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, fromMaybe)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -157,7 +157,9 @@ tokenize config syntax inp =
   where
     action = mapM tokenizeLine (zip (BS.lines (encodeUtf8 inp)) [1..])
     eitherStack = case lookupContext (sStartingContext syntax) syntax of
-                    Just c  -> Right $ ContextStack ((c, Captures mempty) :| [])
+                    Just c  -> Right $ ContextStack
+                      ((withIncludedAttribute (syntaxMap config) c,
+                        Captures mempty) :| [])
                     Nothing -> Left "No starting context specified"
     startingState stack =
       TokenizerState{ input = BS.empty
@@ -210,7 +212,7 @@ doContextSwitch Pop = popContextStack
 doContextSwitch (Push (!syn,!c)) = do
   syntaxes <- asks syntaxMap
   case Map.lookup syn (smSyntaxes syntaxes) >>= lookupContext c of
-       Just !con -> pushContextStack con
+       Just con -> pushContextStack $! withIncludedAttribute syntaxes con
        Nothing   -> throwError $ "Unknown syntax or context: " ++ show (syn, c)
 
 doContextSwitches :: [ContextSwitch] -> TokenizerM ()
@@ -244,6 +246,22 @@ lookupContext name syntax | Text.null name =
      then Nothing
      else lookupContext (sStartingContext syntax) syntax
 lookupContext name syntax = Map.lookup name $ sContexts syntax
+
+-- | An IncludeRules with the includeAttrib attribute gives the context
+-- it occurs in the attribute of the included context (KDE context.cpp,
+-- Context::resolveIncludes).
+withIncludedAttribute :: SyntaxMap -> Context -> Context
+withIncludedAttribute syntaxes = go []
+ where
+  go seen context =
+    case [ cAttribute (go (name : seen) included)
+         | Rule{ rMatcher = IncludeRules name@(syn, con)
+               , rIncludeAttribute = True } <- cRules context
+         , name `notElem` seen  -- guard against cycles
+         , Just included <- [Map.lookup syn (smSyntaxes syntaxes)
+                               >>= lookupContext con] ] of
+      []    -> context
+      attrs -> context{ cAttribute = last attrs }
 
 tokenizeLine :: (ByteString, Int) -> TokenizerM [Token]
 tokenizeLine (!ln, !linenum) = do
@@ -386,7 +404,7 @@ tryRule rule inp = do
   -- reset regex captures
   modify $ \st -> st{ captures = Captures mempty }
 
-  let attr = rAttribute rule
+  let attr = fromMaybe NormalTok (rAttribute rule)
   let delims = rWordDelimiters rule
   mbtok <- case rMatcher rule of
                 DetectChar c -> withAttr attr $ detectChar (rDynamic rule) c inp
@@ -414,9 +432,7 @@ tryRule rule inp = do
                 LineContinue c -> withAttr attr $ lineContinue c inp
                 DetectSpaces -> withAttr attr $ detectSpaces inp
                 DetectIdentifier -> withAttr attr $ detectIdentifier inp
-                IncludeRules cname -> includeRules
-                   (if rIncludeAttribute rule then Just attr else Nothing)
-                   cname inp
+                IncludeRules cname -> includeRules cname inp
   mbchildren <- do
     inp' <- gets input
     tryRules (rChildren rule) inp' <|> return Nothing
@@ -452,7 +468,17 @@ tryRule rule inp = do
   doContextSwitches (rContextSwitch rule)
   -- Add any captures to the context on top of the stack
   addCaptures
-  return mbtok'
+  -- Text matched by a rule without an attribute gets the attribute
+  -- of the context that is on top of the stack now, not that of the
+  -- context in which the rule is defined; these differ if the rule
+  -- was included or switches contexts (KDE abstracthighlighter.cpp).
+  -- Tokens from included rules already have the right attribute.
+  case (rMatcher rule, rAttribute rule, mbtok') of
+    (IncludeRules _, _, _) -> return mbtok'
+    (_, Nothing, Just (_, s)) -> do
+      cur <- currentContext
+      return $ Just (cAttribute cur, s)
+    _ -> return mbtok'
 
 
 -- | False if the rule cannot match input beginning with the given
@@ -573,9 +599,8 @@ normalChunk = do
         in  takeChars (UTF8.length bs)
       | otherwise -> takeChars 1
 
-includeRules :: Maybe TokenType -> ContextName -> ByteString
-             -> TokenizerM (Maybe Token)
-includeRules mbattr (syn, con) inp = do
+includeRules :: ContextName -> ByteString -> TokenizerM (Maybe Token)
+includeRules (syn, con) inp = do
   syntaxes <- asks syntaxMap
   case Map.lookup syn (smSyntaxes syntaxes) >>= lookupContext con of
        Nothing  -> do
@@ -586,9 +611,7 @@ includeRules mbattr (syn, con) inp = do
        Just c   -> do
          mbtok <- tryRules (cRules c) inp
          modify $ \st -> st{ captures = Captures mempty }
-         return $ case (mbtok, mbattr) of
-                    (Just (NormalTok, xs), Just attr) -> Just (attr, xs)
-                    _                                 -> mbtok
+         return mbtok
 
 -- | Apply line-end context switches for successive top contexts
 -- until a context with no switches (#stay) is on top, guarding

@@ -158,7 +158,9 @@ main = do
           makefile = maybe (error "could not find Makefile syntax") id
                              (lookupSyntax "Makefile" sMap)
           markdown = maybe (error "could not find Markdown syntax") id
-                             (lookupSyntax "Markdown" sMap) in
+                             (lookupSyntax "Markdown" sMap)
+          prolog = maybe (error "could not find Prolog syntax") id
+                             (lookupSyntax "Prolog" sMap) in
       [ testCase "perl NUL case" $ Right
              [[(OtherTok,"s\NULb\NUL")
               ,(StringTok,"c")
@@ -360,6 +362,37 @@ main = do
              @=? tokenize defConfig{ syntaxMap =
                     addSyntaxDefinition loopSyntax (syntaxMap defConfig) }
                   loopSyntax "xy"
+
+      -- As in KDE, text matched by a rule without an attribute gets
+      -- the attribute of the context that is on top of the stack
+      -- after the rule's context switches, not the attribute of the
+      -- context in which the rule is written:
+      , testCase "prolog double-quoted text (#156)" $ Right
+          [ [ ( NormalTok , "afact(" )
+            , ( OtherTok , "\"Fact\"" )
+            , ( NormalTok , ")" )
+            , ( KeywordTok , "." ) ] ]
+             @=? tokenize defConfig prolog "afact(\"Fact\")."
+      , testCase "cpp std::cout" $ Right
+          [ [ ( BuiltInTok , "std::cout" )
+            , ( NormalTok , " " )
+            , ( OperatorTok , "<<" )
+            , ( NormalTok , " x" )
+            , ( OperatorTok , ";" ) ] ]
+             @=? tokenize defConfig cpp "std::cout << x;"
+      , testCase "rules without an attribute" $ Right
+          [ [ ( KeywordTok , "a" )
+            , ( StringTok , "(a" )
+            , ( NormalTok , "n" )
+            , ( StringTok , "b" )
+            , ( KeywordTok , ")a" )
+            , ( CommentTok , "[a" )
+            , ( NormalTok , "n" )
+            , ( CommentTok , "b" )
+            , ( KeywordTok , "]a" ) ] ]
+             @=? tokenize defConfig{ syntaxMap =
+                    addSyntaxDefinition attributeSyntax (syntaxMap defConfig) }
+                  attributeSyntax "a(anb)a[anb]a"
       ]
     ]
 
@@ -379,6 +412,41 @@ loopSyntax = either error id $ parseSyntaxDefinitionFromText "loop.xml" $
   <> "</context>"
   <> "</contexts><itemDatas>"
   <> "<itemData name=\"Normal Text\" defStyleNum=\"dsNormal\"/>"
+  <> "</itemDatas></highlighting></language>"
+
+-- | A syntax definition with rules that don't have an attribute: they
+-- are included in other contexts or switch contexts.  The context
+-- "brackets" gets the attribute of "letters" (includeAttrib).
+attributeSyntax :: Syntax
+attributeSyntax = either error id $ parseSyntaxDefinitionFromText "attr.xml" $
+     "<language name=\"Attr\" version=\"1\" kateversion=\"5.0\""
+  <> " section=\"Other\" extensions=\"\">"
+  <> "<highlighting><contexts>"
+  <> "<context name=\"start\" attribute=\"Keyword\""
+  <> " lineEndContext=\"#stay\">"
+  <> "<DetectChar char=\"(\" context=\"parens\"/>"
+  <> "<DetectChar char=\"[\" context=\"brackets\"/>"
+  <> "</context>"
+  <> "<context name=\"parens\" attribute=\"String\""
+  <> " lineEndContext=\"#stay\">"
+  <> "<DetectChar char=\")\" context=\"#pop\"/>"
+  <> "<IncludeRules context=\"letters\"/>"
+  <> "</context>"
+  <> "<context name=\"brackets\" attribute=\"String\""
+  <> " lineEndContext=\"#stay\">"
+  <> "<DetectChar char=\"]\" context=\"#pop\"/>"
+  <> "<IncludeRules context=\"letters\" includeAttrib=\"true\"/>"
+  <> "</context>"
+  <> "<context name=\"letters\" attribute=\"Comment\""
+  <> " lineEndContext=\"#stay\">"
+  <> "<DetectChar char=\"a\"/>"
+  <> "<DetectChar char=\"n\" attribute=\"Normal Text\"/>"
+  <> "</context>"
+  <> "</contexts><itemDatas>"
+  <> "<itemData name=\"Normal Text\" defStyleNum=\"dsNormal\"/>"
+  <> "<itemData name=\"Keyword\" defStyleNum=\"dsKeyword\"/>"
+  <> "<itemData name=\"String\" defStyleNum=\"dsString\"/>"
+  <> "<itemData name=\"Comment\" defStyleNum=\"dsComment\"/>"
   <> "</itemDatas></highlighting></language>"
 
 compareValues :: FilePath -> Text -> Text -> IO (Maybe String)
