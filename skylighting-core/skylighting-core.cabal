@@ -125,7 +125,7 @@ library
                        case-insensitive,
                        attoparsec,
                        utf8-string,
-                       fast-xml >= 0.2.0.2 && < 0.3,
+                       fast-xml >= 0.2.0.2 && < 0.4,
                        safe,
                        base64-bytestring,
                        colour >= 2.0,
