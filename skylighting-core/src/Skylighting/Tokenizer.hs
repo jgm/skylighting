@@ -799,9 +799,13 @@ pCStringChar = do
   next <- A.anyChar
   case next of
        c | c == 'x' || c == 'X' -> () <$ A.takeWhile1 (A.inClass "0-9a-fA-F")
-         | c == '0' -> () <$ A.takeWhile (A.inClass "0-7")
+         -- one to three octal digits (KDE rule.cpp, matchEscapedChar):
+         | isOctal c -> () <$ optional (octal *> optional octal)
          | A.inClass "abefnrtv\"'?\\" c -> return ()
          | otherwise -> mzero
+ where
+  isOctal = A.inClass "0-7"
+  octal = A.satisfy isOctal
 
 parseCChar :: ByteString -> TokenizerM Text
 parseCChar inp = do

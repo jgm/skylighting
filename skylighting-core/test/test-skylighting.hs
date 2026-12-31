@@ -145,6 +145,8 @@ main = do
                              (lookupSyntax "bash" sMap)
           c    = maybe (error "could not find C syntax") id
                              (lookupSyntax "c" sMap)
+          objc = maybe (error "could not find Objective-C syntax") id
+                             (lookupSyntax "Objective-C" sMap)
           dosbat = maybe (error "could not find MS-DOS Batch syntax") id
                              (lookupSyntax "MS-DOS Batch" sMap)
           cmake = maybe (error "could not find CMake syntax") id
@@ -216,6 +218,26 @@ main = do
       , testCase "c '\\0' (#82)" $ Right
            [ [ (CharTok,"'"),(SpecialCharTok,"\\0"),(CharTok,"'") ]
            ] @=? tokenize defConfig c "'\\0'"
+
+      , testCase "c octal escapes in character constants" $ Right
+           [ [ (CharTok,"'"),(SpecialCharTok,"\\7"),(CharTok,"'") ]
+           , [ (CharTok,"'"),(SpecialCharTok,"\\33"),(CharTok,"'") ]
+           , [ (CharTok,"'"),(SpecialCharTok,"\\177"),(CharTok,"'") ]
+           ] @=? tokenize defConfig c "'\\7'\n'\\33'\n'\\177'"
+
+      , testCase "c octal escapes in strings" $ Right
+           [ [ (StringTok,"\""),(SpecialCharTok,"\\33"),(StringTok,"[1m\"") ]
+           , [ (StringTok,"\""),(SpecialCharTok,"\\177"),(StringTok,"ELF\"") ]
+             -- at most three digits:
+           , [ (StringTok,"\""),(SpecialCharTok,"\\012"),(StringTok,"34\"") ]
+             -- 8 is not an octal digit:
+           , [ (StringTok,"\""),(ErrorTok,"\\8"),(StringTok,"\"") ]
+           ] @=? tokenize defConfig c
+                     "\"\\33[1m\"\n\"\\177ELF\"\n\"\\01234\"\n\"\\8\""
+
+      , testCase "octal escape matched by HlCChar (objective-c)" $ Right
+           [ [ (CharTok,"'\\101'") ]
+           ] @=? tokenize defConfig objc "'\\101'"
 
       , testCase "c very long integer (#81)" $ Right
            [ [ (DecValTok, "1111111111111111111111") ]
