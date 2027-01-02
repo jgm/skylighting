@@ -58,6 +58,7 @@ escapeLaTeX inline = Text.concatMap escapeLaTeXChar
            '^'  -> "\\^{}"
            '>'  -> "\\textgreater{}"
            '<'  -> "\\textless{}"
+           ' '  -> "\\ " --- or consecutive spaces will be collapsed
            _    -> Text.singleton c
 
 -- LaTeX
